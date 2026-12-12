@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0
+
+Première version publique.
+
+- Pilule en haut de l'écran, teintée par la pochette, qui s'ouvre au survol : lecture, file d'attente,
+  appareils Spotify Connect, recherche et réglages.
+- Animation d'ouverture et de fermeture sans saut, coins arrondis nets en mode compact.
+- Fonctionne sans compte grâce aux contrôles média de Windows ; la connexion Spotify ajoute les Titres
+  likés, la file d'attente, les appareils et la recherche.
+- Respect de la charte Spotify : attribution, bouton « Ouvrir Spotify », pochettes intactes, progression
+  informative.
+- Installation par utilisateur, démarrage avec Windows, désinstallation depuis les Paramètres.
+- Mises à jour automatiques depuis les releases GitHub, vérifiées par SHA-256.

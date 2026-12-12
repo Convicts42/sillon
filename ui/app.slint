@@ -1,0 +1,1770 @@
+// Sillon : une pilule accrochée en haut de l'écran qui s'ouvre au survol.
+// Charte Spotify respectée : attribution (logo / icône officiels), lien « Ouvrir Spotify »,
+// pochettes non recadrées ni voilées (coins 4 / 8 px), like « + » officiel, progression informative.
+
+export struct TrackItem {
+    title: string,
+    artist: string,
+    length: string,
+    cover: image,
+    has-cover: bool,
+    uri: string,
+}
+
+export struct DeviceItem {
+    id: string,
+    name: string,
+    sub: string,
+    kind: string,
+    active: bool,
+}
+
+global Theme {
+    out property <color> bg: #111216f7;
+    out property <color> text: #F4F4F6;
+    out property <color> text2: #A9ACB6;
+    out property <color> text3: #8A8E99;
+    out property <color> hover: #ffffff14;
+    out property <color> soft: #ffffff0d;
+    out property <color> card: #ffffff0a;
+    out property <color> line: #ffffff17;
+    out property <color> track: #ffffff24;
+    out property <duration> motion: 340ms;
+}
+
+global Brand {
+    out property <image> spotify-logo: @image-url("../assets/spotify/spotify-logo-white.svg");
+    out property <image> spotify-icon: @image-url("../assets/spotify/spotify-icon-white.svg");
+    out property <image> like: @image-url("../assets/spotify/like.svg");
+    out property <image> liked: @image-url("../assets/spotify/liked.svg");
+    out property <image> logo: @image-url("../assets/brand/sillon-64.png");
+}
+
+global Icons {
+    out property <string> play: "M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z";
+    out property <string> pause: "M7 5h3.5v14H7z M13.5 5H17v14h-3.5z";
+    out property <string> next: "M5 5.5v13a1 1 0 0 0 1.6.8l8.4-6.5a1 1 0 0 0 0-1.6L6.6 4.7A1 1 0 0 0 5 5.5z M17 5h2.2v14H17z";
+    out property <string> prev: "M19 5.5v13a1 1 0 0 1-1.6.8L9 12.8a1 1 0 0 1 0-1.6l8.4-6.5A1 1 0 0 1 19 5.5z M4.8 5H7v14H4.8z";
+    out property <string> shuffle: "M16 3h5v5 M4 20L21 3 M21 16v5h-5 M15 15l6 6 M4 4l5 5";
+    out property <string> repeat: "M17 2l4 4-4 4 M3 11v-1a4 4 0 0 1 4-4h14 M7 22l-4-4 4-4 M21 13v1a4 4 0 0 1-4 4H3";
+    out property <string> volume: "M11 5L6 9H2v6h4l5 4z M15.5 8.5a5 5 0 0 1 0 7 M19 5a10 10 0 0 1 0 14";
+    out property <string> note: "M9 18V5l12-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0z M21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0z";
+    out property <string> list: "M8 6h13 M8 12h13 M8 18h13 M3.5 6h.01 M3.5 12h.01 M3.5 18h.01";
+    out property <string> speaker: "M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M12 10a4 4 0 1 0 0 8a4 4 0 1 0 0-8z M12 6h.01";
+    out property <string> search: "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M20 20l-3.5-3.5";
+    out property <string> pin: "M12 17v5 M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z";
+    out property <string> plus: "M12 5v14 M5 12h14";
+    out property <string> laptop: "M4 5h16v11H4z M2 19h20";
+    out property <string> phone: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M11 18h2";
+    out property <string> tv: "M3 6h18v12H3z M8 21h8";
+    out property <string> sliders: "M20 7h-9 M14 17H5 M14 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0z M4 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0z";
+}
+
+// Horloge des égaliseurs, avancée par le Rust (~15 i/s) seulement quand ils sont visibles.
+export global Anim {
+    in-out property <int> tick: 0;
+}
+
+// Tout l'état de l'app, écrit par le Rust ; les callbacks remontent les actions.
+export global Player {
+    in-out property <bool> open: false;
+    in-out property <string> view: "now"; // now | queue | devices | search | settings
+    in-out property <string> mode: "empty"; // normal | peek | volume | empty | hidden
+    in-out property <bool> pinned: false;
+
+    in-out property <string> title: "";
+    in-out property <string> artist: "";
+    in-out property <string> album: "";
+    in-out property <image> cover;
+    in-out property <bool> has-cover: false;
+    in-out property <color> accent: #FF7A59;
+    in-out property <bool> playing: false;
+    in-out property <float> progress: 0;
+    in-out property <string> pos-text: "0:00";
+    in-out property <string> rem-text: "0:00";
+    in-out property <bool> liked: false;
+    in-out property <bool> shuffle: false;
+    in-out property <bool> repeat: false;
+    in-out property <int> volume: 50;
+    in-out property <string> status: "EN PAUSE · CE PC";
+    in-out property <string> empty-text: "Spotify est fermé";
+    in-out property <bool> can-prev: true;
+    in-out property <bool> can-next: true;
+    in-out property <bool> can-shuffle: true;
+    in-out property <bool> can-repeat: true;
+    in-out property <bool> spotify-installed: true;
+
+    in-out property <bool> connected: false;
+    in-out property <bool> can-connect: true;
+    in-out property <string> account-text: "Non connecté";
+    in-out property <string> toast: "";
+    in-out property <[TrackItem]> queue: [];
+    in-out property <string> queue-source: "";
+    in-out property <[DeviceItem]> devices: [];
+    in-out property <[TrackItem]> results: [];
+    in-out property <string> results-title: "Écoutés récemment";
+
+    in-out property <string> version: "0.0.0";
+    in-out property <bool> autostart: true;
+    in-out property <bool> auto-update: true;
+    in-out property <string> update-text: "";
+    in-out property <bool> update-available: false;
+    in-out property <bool> update-busy: false;
+
+    callback toggle-play();
+    callback next();
+    callback prev();
+    callback toggle-like();
+    callback toggle-shuffle();
+    callback toggle-repeat();
+    callback set-volume(int);
+    callback select-view(string);
+    callback toggle-pin();
+    callback open-spotify();
+    callback play-queue(int);
+    callback pick-device(string);
+    callback search-changed(string);
+    callback search-accepted();
+    callback play-uri(string);
+    callback queue-uri(string, string);
+    callback connect();
+    callback disconnect();
+    callback quit();
+    callback wheel(int);
+    callback middle-click();
+    callback right-click();
+    callback compact-clicked();
+    callback escape();
+    callback set-autostart(bool);
+    callback set-auto-update(bool);
+    callback check-update();
+    callback install-update();
+}
+
+// ---------- Briques ----------
+
+component Icon {
+    in property <string> d;
+    in property <length> size: 16px;
+    in property <bool> filled: false;
+    in property <color> color: Theme.text;
+    in property <length> line: 1.7px;
+    width: root.size;
+    height: root.size;
+    Path {
+        width: root.size;
+        height: root.size;
+        commands: root.d;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.filled ? root.color : transparent;
+        stroke: root.filled ? transparent : root.color;
+        stroke-width: root.line;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+}
+
+component IconButton {
+    in property <string> icon;
+    in property <length> size: 36px;
+    in property <length> icon-size: 17px;
+    in property <bool> filled: false;
+    in property <bool> enabled: true;
+    in property <color> color: Theme.text2;
+    in property <string> label;
+    callback clicked();
+    width: root.size;
+    height: root.size;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    Rectangle {
+        border-radius: root.size / 4;
+        background: ta.has-hover && root.enabled ? Theme.hover : transparent;
+        animate background { duration: 120ms; }
+    }
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        d: root.icon;
+        size: root.icon-size;
+        filled: root.filled;
+        color: root.color;
+        opacity: root.enabled ? 1 : 0.32;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Pochette fournie par Spotify : jamais recadrée, voilée ni recouverte ; coins 4 px (8 px en grand).
+component Cover {
+    in property <image> source;
+    in property <bool> has: false;
+    in property <length> size: 28px;
+    in property <length> radius: 4px;
+    width: root.size;
+    height: root.size;
+    Rectangle {
+        border-radius: root.radius;
+        clip: true;
+        background: root.has ? transparent : #ffffff14;
+        if !root.has: Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            d: Icons.note;
+            size: root.size * 0.45;
+            color: Theme.text3;
+        }
+        if root.has: Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.source;
+            image-fit: contain;
+        }
+    }
+}
+
+component EqBars {
+    in property <color> color: Player.accent;
+    in property <bool> playing: true;
+    in property <length> bar: 3px;
+    in property <int> count: 4;
+    height: 14px;
+    width: root.bar * root.count + 2px * (root.count - 1);
+    for i in root.count: Rectangle {
+        x: i * (root.bar + 2px);
+        width: root.bar;
+        height: root.playing ? root.height * (0.28 + 0.72 * Math.abs(Math.sin(Anim.tick * (31deg + i * 11deg) + i * 67deg))) : root.height * 0.28;
+        y: root.height - self.height;
+        border-radius: 1px;
+        background: root.color;
+    }
+}
+
+// Icône Spotify seule (≥ 21 px) : là où le logo complet n'a pas la place.
+component SpotifyIcon {
+    width: 22px;
+    height: 21px;
+    accessible-role: image;
+    accessible-label: "Spotify";
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: Brand.spotify-icon;
+    }
+}
+
+component PillButton {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    in property <bool> caps: false;
+    in property <length> font-size: 12px;
+    callback clicked();
+    height: 30px;
+    width: label.preferred-width + 28px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    Rectangle {
+        border-radius: root.height / 2;
+        background: root.primary ? (ta.has-hover ? #ffffff : Theme.text) : (ta.has-hover ? #ffffff2e : #ffffff1a);
+        opacity: root.enabled ? 1 : 0.4;
+        animate background { duration: 120ms; }
+    }
+    label := Text {
+        text: root.text;
+        font-size: root.font-size;
+        font-weight: root.caps ? 700 : 600;
+        letter-spacing: root.caps ? 0.9px : 0px;
+        color: root.primary ? #111216 : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        opacity: root.enabled ? 1 : 0.6;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Lien obligatoire vers l'app Spotify (libellés imposés par la charte).
+component SpotifyLink inherits PillButton {
+    height: 26px;
+    caps: true;
+    font-size: 10.5px;
+    text: Player.spotify-installed ? "OUVRIR SPOTIFY" : "OBTENIR SPOTIFY GRATUITEMENT";
+    clicked => { Player.open-spotify(); }
+}
+
+// Progression : purement informative (la charte interdit de suggérer qu'on peut avancer).
+component Progress {
+    in property <float> value;
+    in property <color> color;
+    height: 4px;
+    Rectangle {
+        border-radius: 2px;
+        background: Theme.track;
+        Rectangle {
+            x: 0;
+            width: parent.width * Math.clamp(root.value, 0, 1);
+            border-radius: 2px;
+            background: root.color;
+        }
+    }
+}
+
+component VolumeSlider {
+    in property <int> value;
+    in property <color> color;
+    callback changed(int);
+    width: 116px;
+    height: 20px;
+    property <float> v: Math.clamp(root.value / 100, 0, 1);
+    function at(x: length) -> int {
+        return Math.round(Math.clamp(x / root.width, 0, 1) * 100);
+    }
+    Rectangle {
+        y: (parent.height - 4px) / 2;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.track;
+        Rectangle {
+            x: 0;
+            width: parent.width * root.v;
+            border-radius: 2px;
+            background: root.color;
+        }
+    }
+    Rectangle {
+        width: ta.has-hover || ta.pressed ? 13px : 11px;
+        height: self.width;
+        x: parent.width * root.v - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        background: #ffffff;
+        animate width { duration: 100ms; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                root.changed(root.at(self.mouse-x));
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.changed(root.at(self.mouse-x));
+            }
+        }
+    }
+}
+
+// Texte tronqué qui défile au survol : la charte exige que le titre complet reste lisible.
+component Marquee {
+    in property <string> text;
+    in property <length> font-size: 13px;
+    in property <int> font-weight: 400;
+    in property <color> color: Theme.text;
+    in property <bool> active: false;
+    property <length> overflow: Math.max(0px, label.preferred-width - root.width);
+    horizontal-stretch: 1;
+    min-width: 0px;
+    height: label.preferred-height;
+    Rectangle {
+        clip: true;
+        label := Text {
+            x: root.active && root.overflow > 0 ? -root.overflow : 0px;
+            width: root.active ? self.preferred-width : root.width;
+            text: root.text;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            color: root.color;
+            overflow: elide;
+            animate x {
+                duration: 2600ms;
+                delay: 350ms;
+                easing: ease-in-out;
+            }
+        }
+    }
+}
+
+component Switch {
+    in property <bool> checked;
+    in property <string> label;
+    callback toggled(bool);
+    width: 38px;
+    height: 22px;
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(!root.checked); }
+    Rectangle {
+        border-radius: 11px;
+        background: root.checked ? Player.accent : #ffffff24;
+        animate background { duration: 160ms; }
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            y: 3px;
+            x: root.checked ? parent.width - 19px : 3px;
+            border-radius: 8px;
+            background: #ffffff;
+            animate x {
+                duration: 160ms;
+                easing: ease-out;
+            }
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+component Card inherits Rectangle {
+    background: Theme.card;
+    border-radius: 14px;
+}
+
+component SectionHeader {
+    in property <string> title;
+    in property <string> aside;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-bottom: 8px;
+        spacing: 12px;
+        Text {
+            text: root.title;
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.text;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: root.aside;
+            font-size: 12px;
+            color: Theme.text2;
+            overflow: elide;
+            horizontal-alignment: right;
+        }
+    }
+}
+
+component LikeButton {
+    width: 32px;
+    height: 32px;
+    accessible-role: button;
+    accessible-label: Player.liked ? "Retirer des Titres likés" : "Ajouter aux Titres likés";
+    accessible-action-default => { Player.toggle-like(); }
+    Rectangle {
+        border-radius: 8px;
+        background: ta.has-hover ? Theme.hover : transparent;
+        animate background { duration: 120ms; }
+    }
+    Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 22px;
+        height: 22px;
+        source: Player.liked ? Brand.liked : Brand.like;
+        opacity: Player.liked || ta.has-hover ? 1 : 0.75;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Player.toggle-like(); }
+    }
+}
+
+// ---------- Rangées ----------
+
+component TrackRow {
+    in property <TrackItem> item;
+    in property <string> lead;
+    in property <bool> current: false;
+    callback clicked();
+    height: 48px;
+    Rectangle {
+        border-radius: 8px;
+        background: root.current ? #ffffff10 : (ta.has-hover ? Theme.soft : transparent);
+    }
+    ta := TouchArea {
+        mouse-cursor: root.current ? default : pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 12px;
+        if root.current: Rectangle {
+            width: 20px;
+            EqBars {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                bar: 2px;
+                count: 3;
+                height: 12px;
+                playing: Player.playing;
+            }
+        }
+        if !root.current: Text {
+            width: 20px;
+            text: root.lead;
+            font-size: 12px;
+            color: Theme.text3;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                size: 36px;
+                source: root.item.cover;
+                has: root.item.has-cover;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Marquee {
+                text: root.item.title;
+                font-weight: root.current ? 600 : 500;
+                color: root.current ? Player.accent : Theme.text;
+                active: ta.has-hover;
+            }
+            Marquee {
+                text: root.item.artist;
+                font-size: 12px;
+                color: Theme.text2;
+                active: ta.has-hover;
+            }
+        }
+        Text {
+            text: root.item.length;
+            font-size: 12px;
+            color: root.current ? Theme.text2 : Theme.text3;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component ResultRow {
+    in property <TrackItem> item;
+    height: 46px;
+    Rectangle {
+        border-radius: 8px;
+        background: ta.has-hover ? Theme.soft : transparent;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Player.play-uri(root.item.uri); }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                size: 36px;
+                source: root.item.cover;
+                has: root.item.has-cover;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Marquee {
+                text: root.item.title;
+                font-weight: 500;
+                active: ta.has-hover;
+            }
+            Marquee {
+                text: root.item.artist + "  ·  " + root.item.length;
+                font-size: 12px;
+                color: Theme.text2;
+                active: ta.has-hover;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: play-ta.has-hover ? #ffffff2e : #ffffff17;
+                Icon {
+                    x: (parent.width - self.width) / 2 + 1px;
+                    y: (parent.height - self.height) / 2;
+                    d: Icons.play;
+                    filled: true;
+                    size: 14px;
+                    color: Theme.text;
+                }
+                play-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Player.play-uri(root.item.uri); }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                size: 32px;
+                icon-size: 16px;
+                icon: Icons.plus;
+                label: "Ajouter à la file d'attente";
+                clicked => { Player.queue-uri(root.item.uri, root.item.title); }
+            }
+        }
+    }
+}
+
+component DeviceRow {
+    in property <DeviceItem> item;
+    height: 52px;
+    Rectangle {
+        border-radius: 10px;
+        background: root.item.active ? #ffffff10 : (ta.has-hover ? Theme.soft : transparent);
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Player.pick-device(root.item.id); }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: 9px;
+                background: #ffffff12;
+                Icon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    size: 18px;
+                    d: root.item.kind == "computer" ? Icons.laptop : root.item.kind == "phone" ? Icons.phone : root.item.kind == "tv" ? Icons.tv : Icons.speaker;
+                    color: root.item.active ? Player.accent : Theme.text;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.item.name;
+                font-size: 13px;
+                font-weight: 600;
+                color: root.item.active ? Player.accent : Theme.text;
+                overflow: elide;
+            }
+            Text {
+                text: root.item.sub;
+                font-size: 12px;
+                color: Theme.text2;
+                overflow: elide;
+            }
+        }
+        if root.item.active: Text {
+            text: "En cours";
+            font-size: 12px;
+            color: Theme.text2;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// ---------- Vues du panneau ----------
+
+// Bandeau d'attribution : logo Spotify complet (≥ 70 px) + lien vers l'app.
+component SpotifyBar {
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 14px;
+        padding-top: 14px;
+        padding-bottom: 2px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 76px;
+                height: 21px;
+                source: Brand.spotify-logo;
+                accessible-role: image;
+                accessible-label: "Spotify";
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        SpotifyLink {}
+    }
+}
+
+component NowView {
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: 18px;
+            padding-right: 14px;
+            padding-top: 14px;
+            padding-bottom: 8px;
+            spacing: 16px;
+            VerticalLayout {
+                alignment: start;
+                Rectangle {
+                    width: 96px;
+                    height: 96px;
+                    border-radius: 8px;
+                    drop-shadow-blur: 24px;
+                    drop-shadow-offset-y: 8px;
+                    drop-shadow-color: #00000080;
+                    background: #1b1c21;
+                    Cover {
+                        size: 96px;
+                        radius: 8px;
+                        source: Player.cover;
+                        has: Player.has-cover;
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                HorizontalLayout {
+                    height: 30px;
+                    spacing: 2px;
+                    Text {
+                        text: Player.status;
+                        font-size: 11px;
+                        font-weight: 600;
+                        letter-spacing: 0.9px;
+                        color: Theme.text2;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    if Player.connected: LikeButton {}
+                }
+                Text {
+                    text: Player.title;
+                    font-family: "Segoe UI Variable Display";
+                    font-size: 18px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: Player.album == "" ? Player.artist : Player.artist + "  —  " + Player.album;
+                    font-size: 13px;
+                    color: Theme.text2;
+                    wrap: word-wrap;
+                }
+                Rectangle {
+                    min-height: 10px;
+                    vertical-stretch: 1;
+                }
+                Progress {
+                    value: Player.progress;
+                    color: Player.accent;
+                }
+                HorizontalLayout {
+                    padding-top: 4px;
+                    Text {
+                        text: Player.pos-text;
+                        font-size: 11px;
+                        color: Theme.text3;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        text: "-" + Player.rem-text;
+                        font-size: 11px;
+                        color: Theme.text3;
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 18px;
+            padding-top: 4px;
+            padding-bottom: 14px;
+            spacing: 2px;
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.shuffle;
+                    enabled: Player.can-shuffle;
+                    color: Player.shuffle ? Player.accent : Theme.text2;
+                    label: "Lecture aléatoire";
+                    clicked => { Player.toggle-shuffle(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    size: 40px;
+                    icon-size: 20px;
+                    icon: Icons.prev;
+                    filled: true;
+                    enabled: Player.can-prev;
+                    color: Theme.text;
+                    label: "Titre précédent";
+                    clicked => { Player.prev(); }
+                }
+            }
+            Rectangle { width: 4px; }
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                border-radius: 22px;
+                background: play-ta.pressed ? #d6d6dc : Theme.text;
+                drop-shadow-blur: 16px;
+                drop-shadow-offset-y: 4px;
+                drop-shadow-color: Player.accent.with-alpha(0.5);
+                accessible-role: button;
+                accessible-label: Player.playing ? "Pause" : "Lecture";
+                accessible-action-default => { Player.toggle-play(); }
+                Icon {
+                    x: (parent.width - self.width) / 2 + (Player.playing ? 0px : 1px);
+                    y: (parent.height - self.height) / 2;
+                    d: Player.playing ? Icons.pause : Icons.play;
+                    filled: true;
+                    size: 20px;
+                    color: #111216;
+                }
+                play-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Player.toggle-play(); }
+                }
+            }
+            Rectangle { width: 4px; }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    size: 40px;
+                    icon-size: 20px;
+                    icon: Icons.next;
+                    filled: true;
+                    enabled: Player.can-next;
+                    color: Theme.text;
+                    label: "Titre suivant";
+                    clicked => { Player.next(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.repeat;
+                    enabled: Player.can-repeat;
+                    color: Player.repeat ? Player.accent : Theme.text2;
+                    label: "Répéter";
+                    clicked => { Player.toggle-repeat(); }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        d: Icons.volume;
+                        size: 17px;
+                        color: Theme.text2;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    VolumeSlider {
+                        value: Player.volume;
+                        color: Player.accent;
+                        changed(v) => { Player.set-volume(v); }
+                    }
+                }
+                Text {
+                    width: 26px;
+                    text: Player.volume;
+                    font-size: 12px;
+                    color: Theme.text2;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+component QueueView {
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 12px;
+        padding-bottom: 8px;
+        SectionHeader {
+            title: "À suivre";
+            aside: Player.queue-source;
+        }
+        TrackRow {
+            current: true;
+            item: {
+                title: Player.title,
+                artist: Player.artist,
+                length: "En cours",
+                cover: Player.cover,
+                has-cover: Player.has-cover,
+                uri: "",
+            };
+        }
+        for t[i] in Player.queue: TrackRow {
+            item: t;
+            lead: i + 1;
+            clicked => { Player.play-queue(i); }
+        }
+        if Player.queue.length == 0: Text {
+            text: "Rien d'autre dans la file pour l'instant.";
+            font-size: 13px;
+            color: Theme.text2;
+            height: 40px;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+component DevicesView {
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 12px;
+        padding-bottom: 8px;
+        SectionHeader {
+            title: "Écouter sur";
+            aside: "Spotify Connect";
+        }
+        for d in Player.devices: DeviceRow {
+            item: d;
+        }
+        if Player.devices.length == 0: Text {
+            text: "Aucun appareil trouvé. Ouvre Spotify sur l'appareil voulu.";
+            font-size: 13px;
+            color: Theme.text2;
+            height: 40px;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+component SearchView {
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 12px;
+        padding-bottom: 8px;
+        spacing: 4px;
+        Rectangle {
+            height: 40px;
+            border-radius: 10px;
+            background: #ffffff12;
+            border-width: 1px;
+            border-color: input.has-focus ? Player.accent.with-alpha(0.6) : #ffffff14;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 8px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        d: Icons.search;
+                        size: 17px;
+                        color: Theme.text2;
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    Text {
+                        x: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        visible: input.text == "";
+                        text: "Titres, artistes, albums…";
+                        font-size: 14px;
+                        color: Theme.text3;
+                        vertical-alignment: center;
+                    }
+                    FocusScope {
+                        x: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        key-pressed(e) => {
+                            if (e.text == Key.Escape) {
+                                Player.escape();
+                                return accept;
+                            }
+                            return reject;
+                        }
+                        input := TextInput {
+                            width: parent.width;
+                            height: parent.height;
+                            font-size: 14px;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            single-line: true;
+                            selection-background-color: Player.accent.with-alpha(0.4);
+                            edited => { Player.search-changed(self.text); }
+                            accepted => { Player.search-accepted(); }
+                            init => { self.focus(); }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: kbd.preferred-width + 14px;
+                        height: 22px;
+                        border-radius: 6px;
+                        background: #ffffff14;
+                        kbd := Text {
+                            text: "Ctrl Alt Espace";
+                            font-size: 11px;
+                            color: Theme.text2;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            padding-top: 8px;
+            padding-bottom: 2px;
+            Text {
+                text: Player.results-title;
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.text2;
+            }
+        }
+        for r in Player.results: ResultRow {
+            item: r;
+        }
+        if Player.results.length == 0: Text {
+            text: "Tape un titre ou un artiste.";
+            font-size: 13px;
+            color: Theme.text2;
+            height: 40px;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+component SettingRow {
+    in property <string> title;
+    in property <string> sub;
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text {
+                text: root.title;
+                font-size: 13px;
+                font-weight: 600;
+                color: Theme.text;
+            }
+            if root.sub != "": Text {
+                text: root.sub;
+                font-size: 12px;
+                color: Theme.text2;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+}
+
+component SettingsView {
+    VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 16px;
+        padding-bottom: 10px;
+        spacing: 12px;
+        HorizontalLayout {
+            padding-left: 4px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 30px;
+                    height: 30px;
+                    source: Brand.logo;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    text: "Sillon";
+                    font-family: "Segoe UI Variable Display";
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                Text {
+                    text: "Version " + Player.version;
+                    font-size: 11px;
+                    color: Theme.text3;
+                }
+            }
+        }
+        Card {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                SettingRow {
+                    title: "Compte Spotify";
+                    sub: Player.account-text;
+                    PillButton {
+                        text: Player.connected ? "Déconnecter" : "Connecter Spotify";
+                        primary: !Player.connected;
+                        enabled: Player.connected || Player.can-connect;
+                        clicked => {
+                            if (Player.connected) {
+                                Player.disconnect();
+                            } else {
+                                Player.connect();
+                            }
+                        }
+                    }
+                }
+                if !Player.connected: Text {
+                    text: "La lecture, le volume et le titre en cours marchent déjà sans compte. Une fois connecté s'ajoutent les titres likés, la file d'attente, les appareils et la recherche.";
+                    font-size: 12px;
+                    color: Theme.text3;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        Card {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 12px;
+                SettingRow {
+                    title: "Lancer avec Windows";
+                    sub: "Sillon s'ouvre à chaque démarrage de session.";
+                    Switch {
+                        label: "Lancer avec Windows";
+                        checked: Player.autostart;
+                        toggled(v) => { Player.set-autostart(v); }
+                    }
+                }
+                Rectangle {
+                    height: 1px;
+                    background: Theme.line;
+                }
+                SettingRow {
+                    title: "Mises à jour automatiques";
+                    sub: "Installées en arrière-plan quand le panneau est fermé.";
+                    Switch {
+                        label: "Mises à jour automatiques";
+                        checked: Player.auto-update;
+                        toggled(v) => { Player.set-auto-update(v); }
+                    }
+                }
+                Rectangle {
+                    height: 1px;
+                    background: Theme.line;
+                }
+                SettingRow {
+                    title: Player.update-available ? "Mise à jour disponible" : "Version " + Player.version;
+                    sub: Player.update-text;
+                    PillButton {
+                        text: Player.update-available ? "Installer" : "Rechercher";
+                        primary: Player.update-available;
+                        enabled: !Player.update-busy;
+                        clicked => {
+                            if (Player.update-available) {
+                                Player.install-update();
+                            } else {
+                                Player.check-update();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 4px;
+            spacing: 12px;
+            Text {
+                horizontal-stretch: 1;
+                text: "Survol : ouvrir · clic milieu : lecture/pause · molette : volume · Ctrl+Alt+Espace : recherche";
+                font-size: 11px;
+                color: Theme.text3;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                PillButton {
+                    text: "Quitter";
+                    clicked => { Player.quit(); }
+                }
+            }
+        }
+    }
+}
+
+component Tab {
+    in property <string> label;
+    in property <string> icon;
+    in property <string> key;
+    property <bool> active: Player.view == root.key;
+    height: 32px;
+    width: lay.preferred-width;
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-action-default => { Player.select-view(root.key); }
+    Rectangle {
+        border-radius: 8px;
+        background: root.active ? #ffffff17 : (ta.has-hover ? Theme.soft : transparent);
+        animate background { duration: 120ms; }
+    }
+    lay := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 7px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                d: root.icon;
+                size: 15px;
+                color: root.active ? Theme.text : Theme.text2;
+            }
+        }
+        Text {
+            text: root.label;
+            font-size: 12px;
+            font-weight: 500;
+            color: root.active ? Theme.text : Theme.text2;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Player.select-view(root.key); }
+    }
+}
+
+component Footer {
+    VerticalLayout {
+        Rectangle {
+            height: 1px;
+            background: #ffffff12;
+        }
+        HorizontalLayout {
+            padding-top: 6px;
+            padding-bottom: 6px;
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 2px;
+            Tab {
+                key: "now";
+                label: "Lecture";
+                icon: Icons.note;
+            }
+            if Player.connected: Tab {
+                key: "queue";
+                label: "À suivre";
+                icon: Icons.list;
+            }
+            if Player.connected: Tab {
+                key: "devices";
+                label: "Appareils";
+                icon: Icons.speaker;
+            }
+            if Player.connected: Tab {
+                key: "search";
+                label: "Rechercher";
+                icon: Icons.search;
+            }
+            if !Player.connected && Player.can-connect: VerticalLayout {
+                alignment: center;
+                padding-left: 6px;
+                PillButton {
+                    height: 26px;
+                    text: "Connecter Spotify";
+                    clicked => { Player.connect(); }
+                }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: Player.toast;
+                font-size: 11px;
+                color: Player.accent;
+                overflow: elide;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+            IconButton {
+                size: 32px;
+                icon-size: 15px;
+                icon: Icons.sliders;
+                color: Player.view == "settings" ? Theme.text : (Player.update-available ? Player.accent : Theme.text2);
+                label: "Réglages";
+                clicked => { Player.select-view("settings"); }
+            }
+            IconButton {
+                size: 32px;
+                icon-size: 15px;
+                icon: Icons.pin;
+                color: Player.pinned ? Player.accent : Theme.text2;
+                label: "Garder ouvert";
+                clicked => { Player.toggle-pin(); }
+            }
+        }
+    }
+}
+
+// ---------- États compacts ----------
+
+component Compact {
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 11px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                size: 28px;
+                source: Player.cover;
+                has: Player.has-cover;
+            }
+        }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            Text {
+                text: Player.title;
+                max-width: 210px;
+                font-size: 13px;
+                font-weight: 600;
+                color: Player.playing ? Theme.text : Theme.text2;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            Text {
+                text: "  ·  " + Player.artist;
+                horizontal-stretch: 1;
+                font-size: 13px;
+                color: Theme.text2;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            if Player.playing: EqBars {}
+            if !Player.playing: Icon {
+                d: Icons.pause;
+                filled: true;
+                size: 14px;
+                color: Theme.text2;
+            }
+        }
+        Rectangle { width: 2px; }
+        VerticalLayout {
+            alignment: center;
+            SpotifyIcon {}
+        }
+    }
+    Rectangle {
+        x: 0;
+        y: parent.height - 2px;
+        height: 2px;
+        width: parent.width * Math.clamp(Player.progress, 0, 1);
+        background: Player.playing ? Player.accent : #ffffff4d;
+    }
+}
+
+component Peek {
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                size: 40px;
+                source: Player.cover;
+                has: Player.has-cover;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: "NOUVEAU TITRE";
+                font-size: 10px;
+                font-weight: 600;
+                letter-spacing: 0.8px;
+                color: Player.accent;
+            }
+            HorizontalLayout {
+                Text {
+                    text: Player.title;
+                    max-width: 190px;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    overflow: elide;
+                }
+                Text {
+                    text: "  ·  " + Player.artist;
+                    horizontal-stretch: 1;
+                    font-size: 13px;
+                    color: Theme.text2;
+                    overflow: elide;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            EqBars {
+                playing: Player.playing;
+            }
+        }
+        Rectangle { width: 2px; }
+        VerticalLayout {
+            alignment: center;
+            SpotifyIcon {}
+        }
+    }
+}
+
+component VolumeBadge {
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                d: Icons.volume;
+                size: 17px;
+                color: Theme.text2;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.track;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * Math.clamp(Player.volume / 100, 0, 1);
+                    border-radius: 2px;
+                    background: Theme.text;
+                    animate width { duration: 120ms; }
+                }
+            }
+        }
+        Text {
+            width: 24px;
+            text: Player.volume;
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.text;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component Empty {
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 7px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: 4px;
+                background: #ffffff14;
+                Icon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    d: Icons.note;
+                    size: 15px;
+                    color: Theme.text2;
+                }
+            }
+        }
+        Text {
+            text: Player.empty-text;
+            horizontal-stretch: 1;
+            font-size: 13px;
+            color: Theme.text2;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            SpotifyLink {}
+        }
+    }
+}
+
+// ---------- Fenêtre ----------
+
+export component Dock inherits Window {
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    title: "Sillon";
+    icon: @image-url("../assets/brand/sillon-256.png");
+    default-font-family: "Segoe UI Variable Text";
+    default-font-size: 13px;
+    // Fenêtre fixe ; seule la région cliquable suit la pilule (pas de redimensionnement = pas de saut).
+    preferred-width: 620px;
+    preferred-height: 560px;
+
+    out property <length> pill-width: pill.width;
+    out property <length> pill-height: pill.height;
+    out property <length> target-width: pill.target-w;
+    out property <length> target-height: pill.target-h;
+
+    pill := Rectangle {
+        property <length> target-w: Player.open ? 560px : Player.mode == "hidden" ? 140px : 380px;
+        property <length> target-h: Player.open ? panel.preferred-height : Player.mode == "hidden" ? 6px : Player.mode == "peek" ? 56px : 40px;
+        property <length> radius: Player.open ? 24px : Player.mode == "hidden" ? 3px : Player.mode == "peek" ? 28px : 20px;
+        animate radius {
+            duration: Theme.motion;
+            easing: cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        x: (root.width - self.width) / 2;
+        y: 0;
+        width: self.target-w;
+        height: self.target-h;
+        animate width, height {
+            duration: Theme.motion;
+            easing: cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        border-bottom-left-radius: self.radius;
+        border-bottom-right-radius: self.radius;
+        background: Theme.bg;
+        border-width: 1px;
+        border-color: #ffffff12;
+        // Ombre seulement quand le panneau est ouvert (fermé, elle assombrissait les coins).
+        drop-shadow-blur: Player.open ? 28px : 0px;
+        drop-shadow-offset-y: Player.open ? 12px : 0px;
+        drop-shadow-color: Player.open ? #0000008c : #00000000;
+        animate drop-shadow-blur, drop-shadow-offset-y, drop-shadow-color { duration: 220ms; }
+        clip: true;
+
+        TouchArea {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) {
+                    if (e.button == PointerEventButton.middle) {
+                        Player.middle-click();
+                    } else if (e.button == PointerEventButton.right) {
+                        Player.right-click();
+                    }
+                }
+            }
+            clicked => {
+                if (!Player.open) {
+                    Player.compact-clicked();
+                }
+            }
+            scroll-event(e) => {
+                if (e.delta-y > 0 || e.delta-x > 0) {
+                    Player.wheel(1);
+                    return accept;
+                }
+                if (e.delta-y < 0 || e.delta-x < 0) {
+                    Player.wheel(-1);
+                    return accept;
+                }
+                return reject;
+            }
+        }
+
+        // Les états compacts se croisent en fondu pendant que la pilule change de taille.
+        Compact {
+            x: (parent.width - 380px) / 2;
+            y: 0;
+            width: 380px;
+            height: 40px;
+            opacity: 0;
+            visible: self.opacity > 0.01;
+            // Apparition un peu retardée : le panneau a le temps de s'effacer avant.
+            states [
+                shown when !Player.open && Player.mode == "normal": {
+                    opacity: 1;
+                    in {
+                        animate opacity {
+                            duration: 200ms;
+                            delay: 90ms;
+                        }
+                    }
+                    out {
+                        animate opacity { duration: 110ms; }
+                    }
+                }
+            ]
+        }
+        Peek {
+            x: (parent.width - 380px) / 2;
+            y: 0;
+            width: 380px;
+            height: 56px;
+            opacity: 0;
+            visible: self.opacity > 0.01;
+            // Apparition un peu retardée : le panneau a le temps de s'effacer avant.
+            states [
+                shown when !Player.open && Player.mode == "peek": {
+                    opacity: 1;
+                    in {
+                        animate opacity {
+                            duration: 200ms;
+                            delay: 90ms;
+                        }
+                    }
+                    out {
+                        animate opacity { duration: 110ms; }
+                    }
+                }
+            ]
+        }
+        VolumeBadge {
+            x: (parent.width - 380px) / 2;
+            y: 0;
+            width: 380px;
+            height: 40px;
+            opacity: 0;
+            visible: self.opacity > 0.01;
+            // Apparition un peu retardée : le panneau a le temps de s'effacer avant.
+            states [
+                shown when !Player.open && Player.mode == "volume": {
+                    opacity: 1;
+                    in {
+                        animate opacity {
+                            duration: 200ms;
+                            delay: 90ms;
+                        }
+                    }
+                    out {
+                        animate opacity { duration: 110ms; }
+                    }
+                }
+            ]
+        }
+        Empty {
+            x: (parent.width - 380px) / 2;
+            y: 0;
+            width: 380px;
+            height: 40px;
+            opacity: 0;
+            visible: self.opacity > 0.01;
+            // Apparition un peu retardée : le panneau a le temps de s'effacer avant.
+            states [
+                shown when !Player.open && Player.mode == "empty": {
+                    opacity: 1;
+                    in {
+                        animate opacity {
+                            duration: 200ms;
+                            delay: 90ms;
+                        }
+                    }
+                    out {
+                        animate opacity { duration: 110ms; }
+                    }
+                }
+            ]
+        }
+        if !Player.open && Player.mode == "hidden": Rectangle {
+            x: 0;
+            y: parent.height - 2px;
+            height: 2px;
+            width: parent.width * Math.clamp(Player.progress, 0, 1);
+            background: Player.accent;
+        }
+
+        Rectangle {
+            x: (parent.width - 560px) / 2;
+            y: 0;
+            width: 560px;
+            height: panel.preferred-height;
+            opacity: 0;
+            visible: self.opacity > 0.01;
+            states [
+                shown when Player.open: {
+                    opacity: 1;
+                    in {
+                        animate opacity {
+                            duration: 220ms;
+                            delay: 60ms;
+                        }
+                    }
+                    out {
+                        animate opacity { duration: 120ms; }
+                    }
+                }
+            ]
+            panel := VerticalLayout {
+                if Player.view != "settings": SpotifyBar {}
+                if Player.view == "now": NowView {}
+                if Player.view == "queue": QueueView {}
+                if Player.view == "devices": DevicesView {}
+                if Player.view == "search": SearchView {}
+                if Player.view == "settings": SettingsView {}
+                Footer {}
+            }
+        }
+    }
+}
+
+export component Tray inherits SystemTrayIcon {
+    icon: @image-url("../assets/brand/sillon-tray.png");
+    tooltip: "Sillon";
+    callback show-dock();
+    callback show-settings();
+    callback quit();
+    Menu {
+        MenuItem {
+            title: "Ouvrir Sillon";
+            activated => { root.show-dock(); }
+        }
+        MenuItem {
+            title: "Réglages";
+            activated => { root.show-settings(); }
+        }
+        MenuSeparator {}
+        MenuItem {
+            title: "Quitter";
+            activated => { root.quit(); }
+        }
+    }
+}
