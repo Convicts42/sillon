@@ -7,11 +7,14 @@ use std::path::PathBuf;
 pub struct Config {
     #[serde(default = "yes")]
     pub auto_update: bool,
+    /// Client ID d'une app Spotify personnelle ; vide = app Sillon intégrée.
+    #[serde(default)]
+    pub client_id: String,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { auto_update: true }
+        Self { auto_update: true, client_id: String::new() }
     }
 }
 

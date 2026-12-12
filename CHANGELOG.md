@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+- Réglages › App Spotify : chacun peut utiliser sa propre app Spotify en collant son Client ID. L'app
+  Sillon intégrée reste le choix par défaut, mais Spotify la limite à quelques comptes.
+- Message clair quand Spotify refuse un compte au lieu d'un faux « Connecté ».
+- Plus aucune trace de barre de titre blanche en haut du panneau.
+
 ## 0.1.2
 
 - Connexion à Spotify disponible : Réglages › Connecter Spotify. Elle ajoute les Titres likés, la file

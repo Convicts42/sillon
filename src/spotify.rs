@@ -14,25 +14,35 @@ use crate::config::{self, Tokens};
 use crate::{accent, win};
 
 /// Client ID de l'app Spotify « Sillon » : public par nature avec PKCE, il n'y a aucun secret.
+/// Au niveau « Personal » de Spotify, elle n'accepte que quelques comptes : chacun peut donc
+/// renseigner le Client ID de sa propre app dans les réglages.
 const BUILT_IN_CLIENT_ID: &str = "2d13de773c4642afbdd7dd1183089879";
-/// La variable SILLON_SPOTIFY_CLIENT_ID, à la compilation, permet d'utiliser une autre app Spotify.
-const CLIENT_ID: &str = match option_env!("SILLON_SPOTIFY_CLIENT_ID") {
+/// La variable SILLON_SPOTIFY_CLIENT_ID, à la compilation, remplace l'app intégrée.
+const DEFAULT_CLIENT_ID: &str = match option_env!("SILLON_SPOTIFY_CLIENT_ID") {
     Some(id) if !id.is_empty() => id,
     _ => BUILT_IN_CLIENT_ID,
 };
+pub const DASHBOARD: &str = "https://developer.spotify.com/dashboard";
 pub const REDIRECT: &str = "http://127.0.0.1:8898/callback";
 const SCOPES: &str = "user-read-playback-state user-modify-playback-state user-read-currently-playing \
                       user-library-read user-library-modify user-read-recently-played";
 /// Le statut « liké » est revérifié au plus toutes les 15 s (il peut changer depuis Spotify).
 const LIKE_RECHECK: Duration = Duration::from_secs(15);
 
-pub fn available() -> bool {
-    !CLIENT_ID.trim().is_empty()
+/// Un Client ID Spotify : 32 caractères hexadécimaux.
+pub fn valid_client_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn effective(custom: &str) -> String {
+    if valid_client_id(custom) { custom.to_lowercase() } else { DEFAULT_CLIENT_ID.to_string() }
 }
 const API: &str = "https://api.spotify.com/v1";
 const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
 
 pub enum Cmd {
+    /// Client ID d'une app Spotify personnelle ; vide pour revenir à l'app intégrée.
+    SetClientId(String),
     Connect,
     Disconnect,
     Poll,
@@ -90,12 +100,14 @@ pub enum Event {
     Toast(String),
 }
 
-pub fn spawn(tx: Sender<Event>) -> Sender<Cmd> {
+pub fn spawn(tx: Sender<Event>, custom_client_id: String) -> Sender<Cmd> {
     let (ctx, crx) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("spotify".into())
         .spawn(move || {
             let mut w = Worker {
+                custom: valid_client_id(&custom_client_id),
+                client_id: effective(&custom_client_id),
                 tokens: None,
                 tx,
                 images: HashMap::new(),
@@ -120,6 +132,8 @@ enum ApiError {
 }
 
 struct Worker {
+    client_id: String,
+    custom: bool,
     tokens: Option<Tokens>,
     tx: Sender<Event>,
     images: HashMap<String, SharedPixelBuffer<Rgba8Pixel>>,
@@ -158,6 +172,18 @@ impl Worker {
 
     fn handle(&mut self, cmd: Cmd, rx: &Receiver<Cmd>) {
         match cmd {
+            Cmd::SetClientId(id) => {
+                let next = effective(&id);
+                self.custom = valid_client_id(&id);
+                if next != self.client_id {
+                    // Les jetons sont liés à l'app qui les a délivrés.
+                    self.client_id = next;
+                    self.tokens = None;
+                    config::clear_tokens();
+                    self.account(false, "App Spotify changée : connecte-toi.");
+                    self.send(Event::Player(None));
+                }
+            }
             Cmd::Connect => self.connect(),
             Cmd::Disconnect => {
                 self.tokens = None;
@@ -256,6 +282,19 @@ impl Worker {
             }
             Ok(None) => self.account(true, "Connecté"),
             Err(ApiError::NoAuth) => {}
+            // Niveau « Personal » de Spotify : seuls les comptes ajoutés à l'app peuvent l'utiliser.
+            Err(ApiError::Status(403)) => {
+                self.tokens = None;
+                config::clear_tokens();
+                let text = if self.custom {
+                    "Spotify refuse ce compte pour ton app : connecte le compte propriétaire de l'app \
+                     (Premium requis) ou ajoute ce compte dans User Management."
+                } else {
+                    "Ce compte n'est pas autorisé sur l'app Sillon intégrée : utilise ta propre app Spotify \
+                     (App Spotify › Modifier). Tout le reste de Sillon marche sans compte."
+                };
+                self.account(false, text);
+            }
             Err(_) => self.account(true, "Connecté (profil indisponible)"),
         }
     }
@@ -492,10 +531,6 @@ impl Worker {
     // ---------- Connexion ----------
 
     fn connect(&mut self) {
-        if !available() {
-            self.account(false, "Connexion indisponible dans cette version.");
-            return;
-        }
         self.account(false, "Autorise l'accès dans ton navigateur…");
         match self.authorize() {
             Ok(t) => {
@@ -518,7 +553,7 @@ impl Worker {
         let url = format!(
             "https://accounts.spotify.com/authorize?client_id={}&response_type=code&redirect_uri={}\
              &code_challenge_method=S256&code_challenge={}&scope={}&state={}",
-            urlencoding::encode(CLIENT_ID),
+            urlencoding::encode(&self.client_id),
             urlencoding::encode(REDIRECT),
             challenge,
             urlencoding::encode(SCOPES),
@@ -568,7 +603,7 @@ impl Worker {
                 ("grant_type", "authorization_code"),
                 ("code", code.as_str()),
                 ("redirect_uri", REDIRECT),
-                ("client_id", CLIENT_ID),
+                ("client_id", self.client_id.as_str()),
                 ("code_verifier", verifier.as_str()),
             ]);
             let mut resp = res.map_err(|e| format!("Échange du code refusé ({e})."))?;
@@ -582,7 +617,7 @@ impl Worker {
         let res = ureq::post(TOKEN_URL).send_form([
             ("grant_type", "refresh_token"),
             ("refresh_token", rt.as_str()),
-            ("client_id", CLIENT_ID),
+            ("client_id", self.client_id.as_str()),
         ]);
         match res {
             Ok(mut r) => {
@@ -712,4 +747,22 @@ fn parse_query(target: &str) -> HashMap<String, String> {
             Some((k.to_string(), urlencoding::decode(v).ok()?.into_owned()))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{effective, valid_client_id, DEFAULT_CLIENT_ID};
+
+    #[test]
+    fn client_ids() {
+        assert!(valid_client_id("2d13de773c4642afbdd7dd1183089879"));
+        assert!(valid_client_id("2D13DE773C4642AFBDD7DD1183089879"));
+        assert!(!valid_client_id(""));
+        assert!(!valid_client_id("2d13de773c4642afbdd7dd118308987"));
+        assert!(!valid_client_id("2d13de773c4642afbdd7dd118308987z"));
+        assert!(!valid_client_id(" 2d13de773c4642afbdd7dd1183089879"));
+        assert_eq!(effective(""), DEFAULT_CLIENT_ID);
+        assert_eq!(effective("pas un id"), DEFAULT_CLIENT_ID);
+        assert_eq!(effective("ABCDEF0123456789ABCDEF0123456789"), "abcdef0123456789abcdef0123456789");
+    }
 }

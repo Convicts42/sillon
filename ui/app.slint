@@ -97,6 +97,11 @@ export global Player {
     in-out property <bool> connected: false;
     in-out property <bool> can-connect: true;
     in-out property <string> account-text: "Non connecté";
+    in-out property <string> client-id: "";
+    in-out property <string> client-label: "App Sillon intégrée, ouverte à quelques comptes.";
+    in-out property <string> client-error: "";
+    in-out property <bool> client-editing: false;
+    in-out property <string> redirect-uri: "http://127.0.0.1:8898/callback";
     in-out property <string> toast: "";
     in-out property <[TrackItem]> queue: [];
     in-out property <string> queue-source: "";
@@ -135,6 +140,9 @@ export global Player {
     callback right-click();
     callback compact-clicked();
     callback escape();
+    callback save-client-id(string);
+    callback reset-client-id();
+    callback open-dashboard();
     callback set-autostart(bool);
     callback set-auto-update(bool);
     callback check-update();
@@ -1099,6 +1107,101 @@ component SettingRow {
     }
 }
 
+// Champ de saisie sobre (fond discret, bordure à l'accent quand il a le focus).
+component Field inherits Rectangle {
+    in property <string> placeholder;
+    in property <bool> read-only: false;
+    in property <bool> invalid: false;
+    in-out property <string> text <=> input.text;
+    callback accepted(string);
+    height: 32px;
+    border-radius: 8px;
+    background: #ffffff12;
+    border-width: 1px;
+    border-color: root.invalid ? #FF6B6B : input.has-focus ? Player.accent.with-alpha(0.6) : #ffffff14;
+    Text {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        visible: input.text == "";
+        text: root.placeholder;
+        font-size: 12px;
+        color: Theme.text3;
+        vertical-alignment: center;
+    }
+    input := TextInput {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+        single-line: true;
+        read-only: root.read-only;
+        selection-background-color: Player.accent.with-alpha(0.4);
+        accepted => { root.accepted(self.text); }
+    }
+}
+
+// App Spotify personnelle : au niveau « Personal », l'app intégrée n'accepte que quelques comptes.
+component ClientIdEditor {
+    VerticalLayout {
+        spacing: 8px;
+        Text {
+            text: "1. Sur le Dashboard Spotify, crée une app (Web API) avec cette Redirect URI :";
+            font-size: 12px;
+            color: Theme.text2;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Field {
+                horizontal-stretch: 1;
+                read-only: true;
+                text: Player.redirect-uri;
+            }
+            PillButton {
+                text: "Ouvrir le Dashboard";
+                clicked => { Player.open-dashboard(); }
+            }
+        }
+        Text {
+            text: "2. Colle son Client ID ci-dessous. Toi et 5 comptes ajoutés dans User Management pourrez vous connecter (le propriétaire de l'app doit avoir Premium).";
+            font-size: 12px;
+            color: Theme.text2;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            id-field := Field {
+                horizontal-stretch: 1;
+                placeholder: "Client ID (32 caractères)";
+                text: Player.client-id;
+                invalid: Player.client-error != "";
+                accepted(t) => { Player.save-client-id(t); }
+            }
+            PillButton {
+                text: "Enregistrer";
+                primary: true;
+                clicked => { Player.save-client-id(id-field.text); }
+            }
+            if Player.client-id != "": PillButton {
+                text: "App intégrée";
+                clicked => {
+                    id-field.text = "";
+                    Player.reset-client-id();
+                }
+            }
+        }
+        if Player.client-error != "": Text {
+            text: Player.client-error;
+            font-size: 12px;
+            color: #FF8A8A;
+            wrap: word-wrap;
+        }
+    }
+}
+
 component SettingsView {
     VerticalLayout {
         padding-left: 16px;
@@ -1154,12 +1257,25 @@ component SettingsView {
                         }
                     }
                 }
-                if !Player.connected: Text {
+                if !Player.connected && !Player.client-editing: Text {
                     text: "La lecture, le volume et le titre en cours marchent déjà sans compte. Une fois connecté s'ajoutent les titres likés, la file d'attente, les appareils et la recherche.";
                     font-size: 12px;
                     color: Theme.text3;
                     wrap: word-wrap;
                 }
+                Rectangle {
+                    height: 1px;
+                    background: Theme.line;
+                }
+                SettingRow {
+                    title: "App Spotify";
+                    sub: Player.client-label;
+                    PillButton {
+                        text: Player.client-editing ? "Fermer" : "Modifier";
+                        clicked => { Player.client-editing = !Player.client-editing; }
+                    }
+                }
+                if Player.client-editing: ClientIdEditor {}
             }
         }
         Card {
@@ -1548,7 +1664,7 @@ export component Dock inherits Window {
     default-font-size: 13px;
     // Fenêtre fixe ; seule la région cliquable suit la pilule (pas de redimensionnement = pas de saut).
     preferred-width: 620px;
-    preferred-height: 560px;
+    preferred-height: 680px;
 
     out property <length> pill-width: pill.width;
     out property <length> pill-height: pill.height;

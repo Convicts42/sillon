@@ -26,7 +26,7 @@ slint::include_modules!();
 /// Fenêtre fixe (pixels logiques) : la pilule s'anime dedans, et seule la région cliquable
 /// suit sa taille. Plus de redimensionnement de fenêtre, donc plus de saut en fin d'animation.
 const WIN_W: f32 = 620.0;
-const WIN_H: f32 = 560.0;
+const WIN_H: f32 = 680.0;
 /// Marge de la région autour du panneau ouvert, pour son ombre portée.
 const SHADOW: f32 = 44.0;
 const SHADOW_FADE: Duration = Duration::from_millis(420);
@@ -316,6 +316,7 @@ impl App {
         if self.hwnd.is_none() {
             let Some(h) = win::hwnd_of(ui.window()) else { return };
             self.hwnd = Some(h);
+            win::suppress_frame(h);
             win::set_styles(h, true);
             win::refresh_taskbar(h);
             self.update_window(ui, ui.window().scale_factor(), now);
@@ -327,6 +328,12 @@ impl App {
                     self.open_panel(ui, Some("settings"), now);
                     self.hold_until = Some(now + Duration::from_secs(6));
                     self.toast(ui, "Sillon est installé et se lancera avec Windows.", now);
+                }
+                Some("settings-app") => {
+                    self.pinned = true;
+                    p.set_pinned(true);
+                    p.set_client_editing(true);
+                    self.open_panel(ui, Some("settings"), now);
                 }
                 Some(v) => {
                     self.pinned = true;
@@ -600,6 +607,8 @@ impl App {
             self.view = "now".into();
             p.set_view("now".into());
         }
+        p.set_client_editing(false);
+        p.set_client_error("".into());
     }
 
     fn set_view(&mut self, ui: &Dock, v: &str, now: Instant) {
@@ -748,6 +757,27 @@ impl App {
         let _ = self.web.send(spotify::Cmd::Transfer(id.to_string()));
     }
 
+    /// Client ID d'une app Spotify personnelle ; vide pour revenir à l'app intégrée.
+    fn save_client_id(&mut self, ui: &Dock, raw: &str, now: Instant) {
+        let p = ui.global::<Player>();
+        let id = raw.trim().to_lowercase();
+        if !id.is_empty() && !spotify::valid_client_id(&id) {
+            p.set_client_error("Un Client ID fait 32 caractères (chiffres et lettres de a à f).".into());
+            return;
+        }
+        p.set_client_error("".into());
+        if id == self.cfg.client_id {
+            return;
+        }
+        self.cfg.client_id = id.clone();
+        config::save(&self.cfg);
+        p.set_client_id(id.as_str().into());
+        p.set_client_label(client_label(&id).into());
+        let _ = self.web.send(spotify::Cmd::SetClientId(id.clone()));
+        let msg = if id.is_empty() { "App Sillon intégrée rétablie" } else { "Ton app Spotify est enregistrée" };
+        self.toast(ui, msg, now);
+    }
+
     fn set_autostart(&self, ui: &Dock, on: bool) {
         install::set_autostart(on);
         ui.global::<Player>().set_autostart(install::autostart_enabled());
@@ -760,6 +790,14 @@ impl App {
         if let Some(u) = &self.updater {
             let _ = u.send(update::Cmd::SetAuto(on));
         }
+    }
+}
+
+fn client_label(id: &str) -> String {
+    if id.is_empty() {
+        "App Sillon intégrée, ouverte à quelques comptes.".to_string()
+    } else {
+        format!("Ta propre app Spotify (Client ID …{}).", &id[id.len().saturating_sub(4)..])
     }
 }
 
@@ -837,7 +875,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let (web_tx, web_rx) = mpsc::channel();
     let (upd_tx, upd_rx) = mpsc::channel();
     let media = media::spawn(media_tx);
-    let web = spotify::spawn(web_tx);
+    let web = spotify::spawn(web_tx, cfg.client_id.clone());
     let updater = (install::is_installed_copy() || std::env::var_os("SILLON_UPDATER").is_some())
         .then(|| update::spawn(upd_tx, cfg.auto_update));
 
@@ -851,8 +889,11 @@ fn main() -> Result<(), slint::PlatformError> {
     p.set_results(ModelRc::from(results.clone()));
     p.set_mode("empty".into());
     p.set_version(update::current().into());
-    p.set_can_connect(spotify::available());
-    p.set_account_text(if spotify::available() { "Non connecté" } else { "Connexion indisponible dans cette version." }.into());
+    p.set_can_connect(true);
+    p.set_account_text("Non connecté".into());
+    p.set_redirect_uri(spotify::REDIRECT.into());
+    p.set_client_id(cfg.client_id.as_str().into());
+    p.set_client_label(client_label(&cfg.client_id).into());
     p.set_spotify_installed(spotify_installed);
     p.set_autostart(install::autostart_enabled());
     p.set_auto_update(cfg.auto_update);
@@ -980,6 +1021,9 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     on!(p, on_escape, app, ui, |a, u, now| { a.close_panel(&u, now); });
     on!(p, on_quit, app, ui, |a, u, now| { let _ = slint::quit_event_loop(); });
+    on!(p, on_save_client_id, app, ui, |a, u, now, id: slint::SharedString| { a.save_client_id(&u, id.as_str(), now); });
+    on!(p, on_reset_client_id, app, ui, |a, u, now| { a.save_client_id(&u, "", now); });
+    on!(p, on_open_dashboard, app, ui, |a, u, now| { win::open_url(spotify::DASHBOARD); });
     on!(p, on_set_autostart, app, ui, |a, u, now, on: bool| { a.set_autostart(&u, on); });
     on!(p, on_set_auto_update, app, ui, |a, u, now, on: bool| { a.set_auto_update(&u, on); });
     on!(p, on_check_update, app, ui, |a, u, now| {

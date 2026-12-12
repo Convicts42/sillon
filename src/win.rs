@@ -1,6 +1,7 @@
 //! Petites aides Win32 : style de la fenêtre, placement, curseur, plein écran.
 
-use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::core::HSTRING;
 use windows::Win32::Graphics::Gdi::{
     CreateRectRgn, GetMonitorInfoW, MonitorFromPoint, SetWindowRgn, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
@@ -21,6 +22,27 @@ pub fn hwnd_of(window: &slint::Window) -> Option<HWND> {
     match wh.as_raw() {
         RawWindowHandle::Win32(h) => Some(HWND(h.hwnd.get() as *mut core::ffi::c_void)),
         _ => None,
+    }
+}
+
+/// Empêche Windows de peindre un cadre classique (barre de titre blanche « Sillon ») dans la fenêtre :
+/// avec une région de fenêtre, le rendu du cadre par DWM est coupé et Windows le dessine lui-même,
+/// par-dessus le contenu que Slint ne repeint pas forcément.
+pub fn suppress_frame(hwnd: HWND) {
+    unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
+        const WM_NCPAINT: u32 = 0x0085;
+        const WM_NCACTIVATE: u32 = 0x0086;
+        unsafe {
+            match msg {
+                WM_NCPAINT => LRESULT(0),
+                // lParam = -1 : traiter l'activation sans repeindre le cadre.
+                WM_NCACTIVATE => DefSubclassProc(hwnd, msg, wp, LPARAM(-1)),
+                _ => DefSubclassProc(hwnd, msg, wp, lp),
+            }
+        }
+    }
+    unsafe {
+        let _ = SetWindowSubclass(hwnd, Some(proc), 0x5111, 0);
     }
 }
 

@@ -45,7 +45,18 @@ pochette, progression, lecture / pause, précédent, suivant, aléatoire, répé
 ### Avec ton compte Spotify
 
 **Réglages › Connecter Spotify** ouvre la page d'autorisation de Spotify dans ton navigateur
-(OAuth PKCE : aucun mot de passe ni secret ne passe par Sillon). S'ajoutent :
+(OAuth PKCE : aucun mot de passe ni secret ne passe par Sillon).
+
+L'app Spotify intégrée à Sillon est au niveau « Personal » de Spotify : elle n'accepte que quelques
+comptes ajoutés à la main. Pour te connecter avec n'importe quel compte, utilise ta propre app :
+
+1. Sur le [Dashboard Spotify](https://developer.spotify.com/dashboard), crée une app (gratuit, compte
+   Premium requis) : nom et description au choix, Redirect URI `http://127.0.0.1:8898/callback`, API
+   **Web API**.
+2. Dans Sillon, **Réglages › App Spotify › Modifier**, colle son Client ID et enregistre.
+3. Pour d'autres comptes que le tien (5 au maximum), ajoute-les dans **User Management** sur le Dashboard.
+
+Une fois connecté, s'ajoutent :
 
 - les **Titres likés** (le bouton « + » ajoute ou retire le titre) ;
 - la **file d'attente** ;
