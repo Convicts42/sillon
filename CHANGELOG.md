@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Connexion à Spotify disponible : Réglages › Connecter Spotify. Elle ajoute les Titres likés, la file
+  d'attente, les appareils Spotify Connect et la recherche.
+
 ## 0.1.1
 
 - Plus de barre de titre blanche quand Sillon prend le focus (réglages, recherche, écran d'accueil).

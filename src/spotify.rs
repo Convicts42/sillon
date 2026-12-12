@@ -14,7 +14,7 @@ use crate::config::{self, Tokens};
 use crate::{accent, win};
 
 /// Client ID de l'app Spotify « Sillon » : public par nature avec PKCE, il n'y a aucun secret.
-const BUILT_IN_CLIENT_ID: &str = "";
+const BUILT_IN_CLIENT_ID: &str = "2d13de773c4642afbdd7dd1183089879";
 /// La variable SILLON_SPOTIFY_CLIENT_ID, à la compilation, permet d'utiliser une autre app Spotify.
 const CLIENT_ID: &str = match option_env!("SILLON_SPOTIFY_CLIENT_ID") {
     Some(id) if !id.is_empty() => id,
