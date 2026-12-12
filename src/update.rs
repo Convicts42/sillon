@@ -38,6 +38,14 @@ struct Release {
 }
 
 pub fn current() -> &'static str {
+    // Debug : SILLON_PRETEND_VERSION simule une version plus ancienne pour tester la mise à jour.
+    #[cfg(debug_assertions)]
+    {
+        static PRETEND: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        if let Some(v) = PRETEND.get_or_init(|| std::env::var("SILLON_PRETEND_VERSION").ok()) {
+            return v.as_str();
+        }
+    }
     env!("CARGO_PKG_VERSION")
 }
 
