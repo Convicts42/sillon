@@ -1,6 +1,6 @@
 [package]
 name = "sillon"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Sillon : ta musique Spotify, accrochée en haut de l'écran Windows"
 repository = "https://github.com/Convicts42/sillon"

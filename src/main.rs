@@ -407,7 +407,8 @@ impl App {
                 if self.open {
                     self.close_panel(ui, now);
                 } else {
-                    self.open_panel(ui, Some("now"), now);
+                    let view = std::env::var("SILLON_DEMO").ok().filter(|v| v.len() > 1).unwrap_or_else(|| "now".into());
+                    self.open_panel(ui, Some(&view), now);
                     self.pinned = true;
                 }
             }

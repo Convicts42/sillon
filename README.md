@@ -78,7 +78,7 @@ d'environnement `SILLON_SPOTIFY_CLIENT_ID`. Une copie lancée depuis `target\` n
 met pas à jour.
 
 Variables utiles en debug : `SILLON_VIEW=now|queue|devices|search|settings|peek|volume` ouvre une vue au
-démarrage, `SILLON_DEMO=1` ouvre et ferme la pilule en boucle, `SILLON_FAKE_CONNECTED=1` affiche
+démarrage, `SILLON_DEMO=1` (ou le nom d'une vue) ouvre et ferme la pilule en boucle, `SILLON_FAKE_CONNECTED=1` affiche
 l'interface connectée.
 
 ### Publier une version

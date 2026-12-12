@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Plus de barre de titre blanche quand Sillon prend le focus (réglages, recherche, écran d'accueil).
+
 ## 0.1.0
 
 Première version publique.

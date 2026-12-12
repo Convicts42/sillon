@@ -8,9 +8,10 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::Registry::{RegCloseKey, RegOpenKeyExW, HKEY, HKEY_CLASSES_ROOT, KEY_READ};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetCursorPos, GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindowLongPtrW,
-    GetWindowRect, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
-    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetWindowRect, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, GWL_STYLE,
+    HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
+    WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP,
+    WS_SYSMENU, WS_THICKFRAME,
 };
 
 pub fn hwnd_of(window: &slint::Window) -> Option<HWND> {
@@ -26,6 +27,11 @@ pub fn hwnd_of(window: &slint::Window) -> Option<HWND> {
 /// Fenêtre outil (hors barre des tâches). `noactivate` : ne vole jamais le focus au clic.
 pub fn set_styles(hwnd: HWND, noactivate: bool) {
     unsafe {
+        // Aucun cadre : avec une région de fenêtre, Windows dessinerait sinon une barre de titre
+        // classique (blanche, avec ×) dès que la fenêtre prend le focus.
+        let frame = (WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX).0 as isize;
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        SetWindowLongPtrW(hwnd, GWL_STYLE, (style & !frame) | WS_POPUP.0 as isize);
         let mut ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         ex |= WS_EX_TOOLWINDOW.0 as isize;
         ex &= !(WS_EX_APPWINDOW.0 as isize);
